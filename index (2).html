@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SMAT - Preventive</title>
+<style>
+:root{--bg:#f4f6f8;--cd:#fff;--tx:#14202b;--mu:#667585;--ac:#0d6b5f;--bd:#dfe4ea;--rd:#c0392b;--am:#b7791f;--gn:#1e8a4c;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10171d;--cd:#19232c;--tx:#e8eef3;--mu:#92a1ae;--ac:#3cc2ae;--bd:#2a3743;--rd:#ef7b6e;--am:#e0b04f;--gn:#5bc888;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10171d;--cd:#19232c;--tx:#e8eef3;--mu:#92a1ae;--ac:#3cc2ae;--bd:#2a3743;--rd:#ef7b6e;--am:#e0b04f;--gn:#5bc888;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:70px}
+header{padding:14px 16px 4px}header h1{margin:0;font-size:20px;color:var(--ac)}header small{color:var(--mu)}
+#v{padding:8px 14px;max-width:760px;margin:auto}
+h2{font-size:16px;margin:18px 0 8px}
+.c{background:var(--cd);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:10px}
+.r1{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+small,.mu{color:var(--mu);font-size:13px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.st{background:var(--cd);border:1px solid var(--bd);border-radius:12px;padding:12px}.st b{font-size:24px;display:block}
+.pill{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
+.rd{color:var(--rd)}.am{color:var(--am)}.gn{color:var(--gn)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.b{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:10px 14px;font:inherit;font-weight:600}
+:root[data-theme="dark"] .b,.b.dk{color:#06201b}
+.b.s{padding:6px 12px;font-size:13px}.b.g{background:transparent;color:var(--tx);border:1px solid var(--bd)}.b.r{background:var(--rd);color:#fff}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--cd);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;border:0;background:none;color:var(--mu);padding:12px 2px;font:inherit;font-size:12px}nav button.on{color:var(--ac);font-weight:700}
+#modal{display:none;position:fixed;inset:0;background:#0008;z-index:9;align-items:flex-end;justify-content:center}#modal.on{display:flex}
+.sheet{background:var(--cd);width:100%;max-width:560px;max-height:92%;overflow:auto;border-radius:16px 16px 0 0;padding:16px}
+.sheet h3{margin:0 0 8px}label{display:block;font-size:13px;color:var(--mu);margin-top:10px}
+input,select,textarea{width:100%;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit;margin-top:3px}
+.ck{display:flex;gap:8px;align-items:center;color:var(--tx);font-size:15px}.ck input{width:20px;margin:0}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:left;white-space:nowrap}
+.empty{text-align:center;color:var(--mu);padding:20px}
+</style></head><body>
+<header><h1>SMAT - Preventive</h1><small>Sanakis Maintenance and Task Management App</small></header>
+<div id="v"></div><div id="modal"></div>
+<nav><button data-t="home">Today</button><button data-t="tasks">Tasks</button><button data-t="issues">Issues</button><button data-t="assets">Assets</button><button data-t="report">Report</button></nav>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const D={assets:[],tasks:[],logs:[],issues:[],settings:{team:'',lead:3}};
+let db=null,tab='home',month=new Date().toISOString().slice(0,7);
+const today=()=>new Date().toISOString().slice(0,10);
+const addDays=(d,n)=>{const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+const diff=(a,b)=>Math.round((new Date(a)-new Date(b))/864e5);
+const FREQ=[[7,'Weekly'],[14,'Fortnightly'],[30,'Monthly'],[90,'Quarterly'],[180,'6-monthly'],[365,'Yearly'],[0,'As needed']];
+const fl=n=>(FREQ.find(f=>f[0]==n)||[0,'Every '+n+' days'])[1];
+const aname=id=>D.assets.find(a=>a.id==id)?.name||'(no asset)';
+const team=()=>(D.settings.team||'').split(',').map(s=>s.trim()).filter(Boolean);
+const lsSave=()=>{try{localStorage.setItem('smat',JSON.stringify(D))}catch(e){}};
+try{const s=JSON.parse(localStorage.getItem('smat')||'null');if(s)Object.assign(D,s)}catch(e){}
+
+async function put(c,o){
+  if(!o.id)o.id=c[0]+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+  const i=D[c].findIndex(x=>x.id==o.id);i<0?D[c].push(o):D[c][i]=o;
+  if(db)try{await db.collection(c).doc(o.id).set(o)}catch(e){}
+  lsSave();render();
+}
+async function rm(c,id){
+  D[c]=D[c].filter(x=>x.id!=id);
+  if(db)try{await db.collection(c).doc(id).delete()}catch(e){}
+  lsSave();render();
+}
+async function saveSettings(o){D.settings=o;if(db)try{await db.doc('config/main').set(o)}catch(e){}lsSave();render()}
+
+function form(title,fields,o,save,del,items){
+  const m=$('#modal');
+  m.innerHTML=`<div class="sheet"><h3>${esc(title)}</h3>`+fields.map(f=>{
+    const v=o[f[0]]??'';let i;
+    if(f[2]=='select')i=`<select name="${f[0]}">${f[3].map(x=>{const [a,b]=Array.isArray(x)?x:[x,x];return`<option value="${esc(a)}" ${a==v?'selected':''}>${esc(b)}</option>`}).join('')}</select>`;
+    else if(f[2]=='list')i=`<input name="${f[0]}" list="L_${f[0]}" value="${esc(v)}"><datalist id="L_${f[0]}">${f[3].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
+    else if(f[2]=='textarea')i=`<textarea name="${f[0]}" rows="4">${esc(v)}</textarea>`;
+    else i=`<input name="${f[0]}" type="${f[2]||'text'}" value="${esc(v)}" ${f[2]=='number'?'step="any" inputmode="decimal"':''}>`;
+    return`<label>${f[1]}${i}</label>`}).join('')
+  +(items&&items.length?`<label>Checklist</label>`+items.map(t=>`<label class="ck"><input type="checkbox" class="cb">${esc(t)}</label>`).join(''):'')
+  +`<div class="row"><button class="b" id="ok">Save</button><button class="b g" id="cx">Cancel</button>${del?'<button class="b r" id="dl">Delete</button>':''}</div></div>`;
+  m.classList.add('on');const close=()=>m.classList.remove('on');
+  $('#cx').onclick=close;
+  $('#ok').onclick=()=>{const r={...o};
+    m.querySelectorAll('[name]').forEach(e=>r[e.name]=e.type=='number'&&e.value!==''?+e.value:e.value);
+    r._ck=m.querySelectorAll('.cb:checked').length;save(r);close()};
+  if(del)$('#dl').onclick=()=>{if(confirm('Delete this item?')){del();close()}};
+}
+const assetOpts=()=>D.assets.map(a=>[a.id,a.name]);
+const byField=()=>['by','Done by',team().length?'select':'text',['',...team()]];
+
+/* ---- forms ---- */
+function fAsset(o={}){form(o.id?'Edit asset':'New asset',[['name','Name / tag'],['location','Location'],['category','Category','list',['Gearbox','Motor','Conveyor belt','Sprocket','Bearing','Transfer roller']],['serial','Serial / model'],['notes','Notes','textarea']],o,r=>put('assets',r),o.id&&(()=>rm('assets',o.id)))}
+function fTask(o={}){const F=!o.freq||FREQ.some(f=>f[0]==o.freq)?FREQ:[...FREQ,[o.freq,'Every '+o.freq+' days']];
+  if(!D.assets.length)return alert('Add an asset first (Assets tab).');
+  form(o.id?'Edit task':'New PM task',[['asset','Asset','select',assetOpts()],['title','Task','list',['Grease bearings','Gearbox oil top up','Conveyor belt trimming','Transfer roller change','Bolt tightening']],['freq','Repeats','select',F],['next','Next due (blank if as needed)','date'],['assignee','Assigned to',team().length?'select':'text',['',...team()]],['mins','Standard time (minutes)','number'],['unit','Quantity logged each time','select',['none','g','kg','L','ml']],['qlo','Normal usage - low','number'],['qhi','Normal usage - high','number'],['items','Checklist items (one per line, optional)','textarea']],
+  {next:today(),freq:30,...o},r=>{r.freq=+r.freq;put('tasks',r)},o.id&&(()=>rm('tasks',o.id)));
+}
+function doTask(id){
+  const t=D.tasks.find(x=>x.id==id),items=(t.items||'').split('\n').map(s=>s.trim()).filter(Boolean);
+  form('Complete: '+t.title,[['date','Date done','date'],byField(),['mins','Minutes spent (standard: '+(t.mins||'-')+')','number'],...(t.unit&&t.unit!='none'?[['qty','Quantity used ('+t.unit+')','number']]:[]),['notes','Notes / findings','textarea']],{date:today(),mins:t.mins||''},r=>{
+    put('logs',{task:t.id,asset:t.asset,title:t.title,date:r.date,by:r.by,mins:r.mins||0,std:t.mins||0,qty:r.qty??'',unit:t.unit||'',notes:r.notes,due:t.next,ck:items.length?r._ck+'/'+items.length:'',onTime:!t.next||r.date<=t.next?1:0});
+    put('tasks',{...t,last:r.date,next:+t.freq?addDays(r.date,+t.freq):''});
+  },null,items);
+}
+function fIssue(o={}){
+  if(!D.assets.length)return alert('Add an asset first (Assets tab).');
+  form(o.id?'Edit issue':'Log issue',[['asset','Asset','select',assetOpts()],['title','What is wrong?'],['severity','Severity','select',['Low','Medium','High','Critical']],['reported','Date found','date'],['reportedBy','Reported by',team().length?'select':'text',['',...team()]],['status','Status','select',['Open','Fixed']],['fixed','Date fixed','date'],['downtime','Downtime (hours)','number'],['notes','Fix notes / parts used','textarea']],
+  {reported:today(),severity:'Medium',status:'Open',...o},r=>put('issues',r),o.id&&(()=>rm('issues',o.id)));
+}
+const fixIssue=id=>fIssue({...D.issues.find(i=>i.id==id),status:'Fixed',fixed:today()});
+function fSettings(){form('Settings',[['team','Team members (comma separated)'],['lead','Remind me this many days before due','number']],D.settings,r=>saveSettings({team:r.team,lead:r.lead===''?3:+r.lead}))}
+
+/* ---- views ---- */
+const st=t=>{if(!+t.freq)return['As needed','mu'];const d=diff(t.next,today());return d<0?['Overdue '+(-d)+'d','rd']:d<=(D.settings.lead??3)?[d?'Due in '+d+'d':'Due today','am']:['Due '+t.next,'gn']};
+const sug=t=>{if(!+t.freq||!t.unit||t.unit=='none'||t.qlo===''||t.qhi===''||t.qlo==null||t.qhi==null)return'';
+  const q=D.logs.filter(l=>l.task==t.id&&l.qty!=='').sort((a,b)=>a.date<b.date?1:-1).slice(0,3);if(q.length<3)return'';
+  const a=q.reduce((s,l)=>s+ +l.qty,0)/3,v=a>t.qhi?Math.max(1,Math.round(t.freq*.8)):a<t.qlo?Math.round(t.freq*1.2):0;if(!v)return'';
+  return`<div class="am" style="margin-top:6px;font-size:13px">Last 3 average ${a.toFixed(1)} ${esc(t.unit)} is ${a>t.qhi?'above':'below'} normal. Suggest every ${v} days. <button class="b s" data-a="applyFreq" data-id="${t.id}" data-v="${v}">Apply</button></div>`};
+const tCard=t=>{const [x,c]=st(t);return`<div class="c"><div class="r1"><b>${esc(t.title)}</b><span class="pill ${c}">${x}</span></div><small>${esc(aname(t.asset))} · ${fl(t.freq)}${t.assignee?' · '+esc(t.assignee):''}${t.last?' · last '+t.last:''}</small>${sug(t)}<div class="row"><button class="b s" data-a="doTask" data-id="${t.id}">Mark done</button><button class="b s g" data-a="editTask" data-id="${t.id}">Edit</button></div></div>`};
+const iCard=i=>{const o=i.status!='Fixed';return`<div class="c"><div class="r1"><b>${esc(i.title)}</b><span class="pill ${o?(['High','Critical'].includes(i.severity)?'rd':'am'):'gn'}">${o?esc(i.severity):'Fixed'}</span></div><small>${esc(aname(i.asset))} · found ${i.reported}${i.fixed?' · fixed '+i.fixed:''}${i.downtime?' · '+i.downtime+'h down':''}</small>${i.notes?`<div class="mu">${esc(i.notes)}</div>`:''}<div class="row">${o?`<button class="b s" data-a="fixIssue" data-id="${i.id}">Mark fixed</button>`:''}<button class="b s g" data-a="editIssue" data-id="${i.id}">Edit</button></div></div>`};
+const empty=t=>`<div class="empty">${t}</div>`;
+const sorted=()=>[...D.tasks].sort((a,b)=>(a.next||'9')<(b.next||'9')?-1:1);
+
+function vHome(){
+  const due=sorted().filter(t=>diff(t.next,today())<=(D.settings.lead??3)),open=D.issues.filter(i=>i.status!='Fixed'),r=rep(month);
+  const od=D.tasks.filter(t=>diff(t.next,today())<0).length;
+  return`<div class="grid"><div class="st"><small>Overdue</small><b class="${od?'rd':''}">${od}</b></div><div class="st"><small>Due soon</small><b>${due.length-od}</b></div><div class="st"><small>Open issues</small><b class="${open.length?'am':''}">${open.length}</b></div><div class="st"><small>PM compliance (${month})</small><b>${r.comp==null?'–':r.comp+'%'}</b></div></div>
+  <h2>Needs doing</h2>${due.map(tCard).join('')||empty('Nothing due. You are on top of it.')}
+  <h2>Open issues</h2>${open.map(iCard).join('')||empty('No open issues.')}
+  <div class="row"><button class="b" data-a="newIssue">+ Log issue</button></div>`;
+}
+const vTasks=()=>`<div class="row"><button class="b" data-a="newTask">+ New PM task</button></div><h2>All scheduled tasks</h2>${sorted().map(tCard).join('')||empty('No tasks yet. Add assets first, then schedule tasks.')}`;
+const vIssues=()=>`<div class="row"><button class="b" data-a="newIssue">+ Log issue</button></div><h2>Issue log</h2>${[...D.issues].sort((a,b)=>(a.status=='Fixed')-(b.status=='Fixed')||(a.reported<b.reported?1:-1)).map(iCard).join('')||empty('No issues logged.')}`;
+const vAssets=()=>`<div class="row"><button class="b" data-a="newAsset">+ New asset</button><button class="b g" data-a="settings">Settings</button></div><h2>Asset register</h2>${D.assets.map(a=>`<div class="c"><div class="r1"><b>${esc(a.name)}</b><button class="b s g" data-a="editAsset" data-id="${a.id}">Edit</button></div><small>${esc([a.category,a.location,a.serial].filter(Boolean).join(' · '))}</small>${a.notes?`<div class="mu">${esc(a.notes)}</div>`:''}</div>`).join('')||empty('No assets yet.')}`;
+
+function rep(m){
+  const L=D.logs.filter(l=>(l.date||'').startsWith(m)),R=D.issues.filter(i=>(i.reported||'').startsWith(m)),F=D.issues.filter(i=>i.status=='Fixed'&&(i.fixed||'').startsWith(m));
+  const on=L.filter(l=>l.onTime).length,od=D.tasks.filter(t=>t.next.startsWith(m)&&t.next<today()).length,plan=L.length+od;
+  const dt=F.reduce((s,i)=>s+(+i.downtime||0),0),days=new Date(+m.slice(0,4),+m.slice(5),0).getDate();
+  const rd=F.filter(i=>i.reported&&i.fixed).map(i=>diff(i.fixed,i.reported));
+  const per=D.assets.map(a=>({Asset:a.name,'PM done':L.filter(l=>l.asset==a.id).length,'Issues':R.filter(i=>i.asset==a.id).length,'Downtime h':F.filter(i=>i.asset==a.id).reduce((s,i)=>s+(+i.downtime||0),0)}));
+  return{L,R,F,per,comp:plan?Math.round(on/plan*100):null,on,od,mins:L.reduce((s,l)=>s+(+l.mins||0),0),dt,
+    mttr:rd.length?(rd.reduce((a,b)=>a+b,0)/rd.length).toFixed(1):'–',
+    avail:(100-dt/(Math.max(D.assets.length,1)*days*24)*100).toFixed(1),
+    plannedPct:L.length+R.length?Math.round(L.length/(L.length+R.length)*100):null};
+}
+const stdPct=r=>{const l=r.L.filter(x=>+x.std),S=l.reduce((s,x)=>s+ +x.std,0);return S?Math.round(l.reduce((s,x)=>s+(+x.mins||0),0)/S*100):'n/a'};
+const summary=(r,m)=>[['Month',m],['PM tasks completed',r.L.length],['Completed on time',r.on],['Overdue (due this month, not done)',r.od],['PM compliance %',r.comp==null?'n/a':r.comp],['Labour on PM (hours)',(r.mins/60).toFixed(1)],['Actual vs standard time %',stdPct(r)],['Issues raised',r.R.length],['Issues fixed',r.F.length],['Issues still open (all time)',D.issues.filter(i=>i.status!='Fixed').length],['Avg repair time (days)',r.mttr],['Downtime on fixed issues (h)',r.dt],['Availability %',r.avail],['Planned work share %',r.plannedPct==null?'n/a':r.plannedPct]];
+function vReport(){
+  const r=rep(month);
+  return`<label>Month<input type="month" id="mo" value="${month}"></label>
+  <h2>Monthly summary</h2><div class="c">${summary(r,month).map(x=>`<div class="r1"><span class="mu">${x[0]}</span><b>${x[1]}</b></div>`).join('')}</div>
+  <h2>By asset</h2><div class="c tw"><table><tr><th>Asset</th><th>PM</th><th>Issues</th><th>Down h</th></tr>${r.per.map(p=>`<tr><td>${esc(p.Asset)}</td><td>${p['PM done']}</td><td>${p.Issues}</td><td>${p['Downtime h']}</td></tr>`).join('')||'<tr><td>No assets</td></tr>'}</table></div>
+  <div class="row"><button class="b" data-a="pdf">Download PDF</button><button class="b" data-a="xls">Download Excel</button></div>
+  <h2>Efficiency calculator</h2><div class="c"><small>Enter any period for one asset or system.</small>
+  <label>Scheduled operating hours<input id="k1" type="number" inputmode="decimal"></label><label>Number of failures<input id="k2" type="number" inputmode="decimal"></label><label>Total downtime (hours)<input id="k3" type="number" inputmode="decimal"></label>
+  <div id="ko" class="mu" style="margin-top:10px">Enter values to see MTBF, MTTR and availability.</div></div>`;
+}
+function calc(){
+  const h=+$('#k1').value,f=+$('#k2').value,d=+$('#k3').value;if(!h)return;
+  const mtbf=f?(h-d)/f:null,mttr=f?d/f:null;
+  $('#ko').innerHTML=`Availability: <b>${((h-d)/h*100).toFixed(1)}%</b><br>MTBF: <b>${mtbf==null?'no failures':mtbf.toFixed(1)+' h'}</b><br>MTTR: <b>${mttr==null?'–':mttr.toFixed(1)+' h'}</b>`;
+}
+
+/* ---- exports ---- */
+async function saveFile(name,data){
+  const dl=window.claude&&await claude.use('downloads');
+  if(!dl)return alert('Downloads are not available in this view.');
+  try{await dl.save({filename:name,data})}catch(e){}
+}
+function pdf(){
+  const r=rep(month),d=new window.jspdf.jsPDF();let y=18;
+  const ln=(t,b)=>{d.setFont('helvetica',b?'bold':'normal');d.splitTextToSize(String(t),180).forEach(s=>{if(y>282){d.addPage();y=18}d.text(s,14,y);y+=6})};
+  ln('SMAT - Preventive: Monthly Maintenance Report',1);y+=2;
+  summary(r,month).forEach(x=>ln(x[0]+': '+x[1]));
+  y+=3;ln('PM completed',1);r.L.forEach(l=>ln(l.date+'  '+aname(l.asset)+' - '+l.title+(l.by?' ('+l.by+')':'')+(l.notes?': '+l.notes:'')));
+  y+=3;ln('Issues raised',1);r.R.forEach(i=>ln(i.reported+'  '+aname(i.asset)+' - '+i.title+' ['+i.severity+', '+i.status+']'));
+  y+=3;ln('Issues fixed',1);r.F.forEach(i=>ln(i.fixed+'  '+aname(i.asset)+' - '+i.title+(i.downtime?' ('+i.downtime+'h down)':'')+(i.notes?': '+i.notes:'')));
+  saveFile('SMAT-Report-'+month+'.pdf',d.output('blob'));
+}
+function xls(){
+  const r=rep(month),wb=XLSX.utils.book_new(),A=(n,rows)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows.length?rows:[{}]),n);
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(summary(r,month)),'Summary');
+  A('PM completed',r.L.map(l=>({Date:l.date,Asset:aname(l.asset),Task:l.title,Due:l.due,'On time':l.onTime?'Yes':'No',By:l.by,Minutes:l.mins,'Standard min':l.std,Quantity:l.qty===''||l.qty==null?'':l.qty+' '+(l.unit||''),Checklist:l.ck,Notes:l.notes})));
+  A('Issues',D.issues.filter(i=>(i.reported||'').startsWith(month)||(i.fixed||'').startsWith(month)).map(i=>({Found:i.reported,Asset:aname(i.asset),Issue:i.title,Severity:i.severity,Status:i.status,Fixed:i.fixed,'Downtime h':i.downtime,Notes:i.notes})));
+  A('By asset',r.per);
+  saveFile('SMAT-Report-'+month+'.xlsx',XLSX.write(wb,{type:'array',bookType:'xlsx'}));
+}
+
+/* ---- wiring ---- */
+const V={home:vHome,tasks:vTasks,issues:vIssues,assets:vAssets,report:vReport};
+function render(){
+  $('#v').innerHTML=V[tab]();
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab));
+  const mo=$('#mo');if(mo)mo.onchange=e=>{month=e.target.value||month;render()};
+  if($('#k1'))['#k1','#k2','#k3'].forEach(s=>$(s).oninput=calc);
+}
+const find=(c,id)=>D[c].find(x=>x.id==id);
+const A={newAsset:()=>fAsset(),editAsset:id=>fAsset(find('assets',id)),newTask:()=>fTask(),editTask:id=>fTask(find('tasks',id)),doTask,newIssue:()=>fIssue(),editIssue:id=>fIssue(find('issues',id)),fixIssue,settings:fSettings,pdf,xls,applyFreq:(id,v)=>{const t=find('tasks',id);put('tasks',{...t,freq:+v,next:addDays(t.last||today(),+v)})}};
+document.addEventListener('click',e=>{
+  const n=e.target.closest('nav button');if(n){tab=n.dataset.t;render();scrollTo(0,0);return}
+  const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset.id,b.dataset.v);
+});
+render();
+(async()=>{
+  try{
+    const c=window.claude&&await claude.use('db');if(!c)return;db=c;
+    ['assets','tasks','logs','issues'].forEach(k=>c.collection(k).onSnapshot(s=>{D[k]=s.docs.map(d=>({...d.data(),id:d.id}));lsSave();render()},()=>{}));
+    c.doc('config/main').onSnapshot(s=>{if(s.exists){D.settings={team:'',lead:3,...s.data()};render()}},()=>{});
+  }catch(e){}
+})();
+</script></body></html>
